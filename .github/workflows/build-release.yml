@@ -87,7 +87,7 @@ jobs:
 
       # 6: Use the custom build-release action
       - name: Build and Release Go Binary
-        uses: michielvha/goreleaser-action@adbe427e4b79830b4df1e8786f6c769187aa42ff # v2.0.2
+        uses: michielvha/goreleaser-action@ed2708518f7315a12dc51647104b7f2282f1afaf # v2.0.4
         with:
           # Must match the go directive in go.mod. The action defaults to an
           # older Go and sets GOTOOLCHAIN=local, so it cannot self-upgrade: a
