@@ -81,7 +81,7 @@ jobs:
       # 5: Call our custom `GitVersion action` to tag the repo
       - name: Tag with GitVersion
         id: gitversion
-        uses: michielvha/gitversion-tag-action@cd85014dcd2207fd07202df68aa3cef6ff4c721e # v7.0.7
+        uses: michielvha/gitversion-tag-action@4eb0f15a32cb10a486d795defcc360fc79e18ada # v7.0.8
         with:
           configFilePath: gitversion.yml
 
