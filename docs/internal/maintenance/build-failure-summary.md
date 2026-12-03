@@ -16,10 +16,20 @@ At the task base, the new permissive subtest recorded one success, one failure, 
 
 With the correction, the permissive and strict subtests both passed. Each checked its exit code, final line, all five Actions output keys, and the step summary's failure section. `go test ./... -count=1 -v` passed with no skips using Kustomize v5.8.1 and Helm v4.2.4. `go vet ./...`, `make verify`, and `git diff --check` passed. The existing examples still printed their original successful and strict failure messages.
 
+The independent review compared the original and fixed binaries across five scenarios: permissive failure, strict failure, success, skipped-only, and no affected paths. Exit codes, Actions outputs, and step-summary sections matched after accounting for timing and result order. Only the permissive failure's final message changed. The reviewer reran the full Go suite with zero skips, vet, and both CLI examples.
+
 ## Reviews
 
-Pending.
+### R-1
+
+- **Target.** `d39414221c58814818b483a8fc0a77a1bd8cf2cc`.
+- **Model.** Unknown.
+- **Isolation.** Procedural.
+
+```text
+NO FINDINGS
+```
 
 ## State
 
-Verified locally. Independent review is pending.
+Locally complete. The fix and its review are on the local maintenance branch.
