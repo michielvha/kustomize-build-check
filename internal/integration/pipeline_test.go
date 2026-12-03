@@ -8,6 +8,7 @@
 package integration
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -151,6 +152,76 @@ func requireBinary(t *testing.T, name string) {
 
 	if _, err := exec.LookPath(name); err != nil {
 		t.Skipf("%s not installed, skipping", name)
+	}
+}
+
+func TestCLIBuildFailureSummary(t *testing.T) {
+	requireBinary(t, "kustomize")
+	r := newRepo(t)
+	for _, path := range []string{"healthy", "broken", "removed"} {
+		r.write(path+"/kustomization.yaml", kustomizationHeader+"resources:\n  - cm.yaml\n")
+		r.write(path+"/cm.yaml", "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: "+path+"\n")
+	}
+	r.commitBase()
+	r.write("healthy/cm.yaml", "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: changed\n")
+	r.write("broken/kustomization.yaml", kustomizationHeader+"resources:\n  - missing.yaml\n")
+	r.remove("removed")
+	r.commitChange()
+
+	binary := filepath.Join(t.TempDir(), "kustomize-build-check")
+	if output, err := exec.CommandContext(t.Context(), "go", "build", "-o", binary, "../../cmd/action").CombinedOutput(); err != nil {
+		t.Fatalf("building CLI: %v\n%s", err, output)
+	}
+	for _, tc := range []struct {
+		mode string
+		exit int
+		last string
+	}{
+		{"false", 0, "⚠️  Build results: 1 successful, 1 failed, 1 skipped (fail-on-error is false)"},
+		{"true", 1, "❌ Some builds failed"},
+	} {
+		t.Run(tc.mode, func(t *testing.T) {
+			dir := t.TempDir()
+			outputPath := filepath.Join(dir, "github-output")
+			summaryPath := filepath.Join(dir, "step-summary")
+			cmd := exec.CommandContext(t.Context(), binary)
+			cmd.Dir = r.dir
+			cmd.Env = append(cmd.Environ(),
+				"INPUT_BASE-REF="+r.base,
+				"INPUT_ROOT-DIR=.",
+				"INPUT_ENABLE-HELM=false",
+				"INPUT_FAIL-ON-ERROR="+tc.mode,
+				"GITHUB_OUTPUT="+outputPath,
+				"GITHUB_STEP_SUMMARY="+summaryPath,
+			)
+			output, err := cmd.CombinedOutput()
+			var exitErr *exec.ExitError
+			if err != nil && !errors.As(err, &exitErr) {
+				t.Fatalf("running CLI: %v", err)
+			}
+			if code := cmd.ProcessState.ExitCode(); code != tc.exit {
+				t.Fatalf("exit code = %d, want %d\n%s", code, tc.exit, output)
+			}
+			lines := strings.Split(strings.TrimSpace(string(output)), "\n")
+			if last := lines[len(lines)-1]; last != tc.last {
+				t.Errorf("last line = %q, want %q", last, tc.last)
+			}
+
+			actions, err := os.ReadFile(outputPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.HasPrefix(string(actions), "failed-count=1\nsuccess-count=1\nskipped-count=1\nchange-detection-mode=diff\nresults=") {
+				t.Errorf("unexpected Actions outputs: %s", actions)
+			}
+			summary, err := os.ReadFile(summaryPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(summary), "### ❌ Build Errors") {
+				t.Errorf("step summary omitted the failure: %s", summary)
+			}
+		})
 	}
 }
 
