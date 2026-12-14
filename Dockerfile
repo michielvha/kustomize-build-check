@@ -7,7 +7,7 @@
 #
 # The runtime base ships no wget and no curl, which is the other reason these
 # downloads cannot happen there.
-FROM --platform=$BUILDPLATFORM cgr.dev/chainguard/wolfi-base@sha256:bfabb3bc945076de490603cd5bd0592c5cc1ae32b5f98450816754a08bd0ab3b AS fetch
+FROM --platform=$BUILDPLATFORM cgr.dev/chainguard/wolfi-base@sha256:4e576f566f8cc4dba371eeb9fc83e919c39287a4ef70262ae1ecf02067db224d AS fetch
 
 ARG TARGETARCH
 ARG KUSTOMIZE_VERSION=v5.8.1
@@ -43,7 +43,7 @@ RUN curl -sfL -o helm.tar.gz \
 # out to git, and replacing that with a pure-Go implementation would cost 48
 # extra modules and change behaviour for a partial win. See
 # docs/specs/container-hardening.spec.md.
-FROM cgr.dev/chainguard/wolfi-base@sha256:bfabb3bc945076de490603cd5bd0592c5cc1ae32b5f98450816754a08bd0ab3b
+FROM cgr.dev/chainguard/wolfi-base@sha256:4e576f566f8cc4dba371eeb9fc83e919c39287a4ef70262ae1ecf02067db224d
 
 ARG IMAGE_NAME
 ARG TARGETOS
