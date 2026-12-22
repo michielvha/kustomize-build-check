@@ -186,7 +186,10 @@ func main() {
 		os.Exit(1)
 	}
 
-	if summary.Skipped > 0 {
+	if summary.Failed > 0 {
+		fmt.Printf("\n⚠️  Build results: %d successful, %d failed, %d skipped (fail-on-error is false)\n",
+			summary.Success, summary.Failed, summary.Skipped)
+	} else if summary.Skipped > 0 {
 		fmt.Printf("\n✅ All builds successful (%d skipped)\n", summary.Skipped)
 	} else {
 		fmt.Println("\n✅ All builds successful")

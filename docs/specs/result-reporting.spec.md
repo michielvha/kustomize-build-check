@@ -147,7 +147,7 @@ Priority scale: P0 = launch blocker (shipped, load-bearing), P1 = important, P2 
 |------|------|-------------|-------|
 | F-27 | P0 | On the normal path `main` calls, in order: `PrintResults` (`main.go:90`), `SetGitHubOutputs` (`main.go:93`), `WriteGitHubStepSummary` (`main.go:98`). Errors from the latter two are printed to stderr as `Warning: ...` and execution continues (`main.go:93-100`). | A broken `$GITHUB_OUTPUT` cannot turn a green run red or a red run green. |
 | F-28 | P0 | **The exit-code rule: `if failOnError && summary.Failed > 0 → print `\n❌ Some builds failed` and `os.Exit(1)`** (`main.go:105-108`). `Skipped` and `Success` never appear in this condition. | The governing comment is at `main.go:102-103`: "Skipped paths are not failures: they are directories the change removed, so there is nothing left to validate." |
-| F-29 | P0 | Otherwise exit 0 (`main.go:115`) with a final message that depends only on the skipped count: `\n✅ All builds successful (<n> skipped)` when `summary.Skipped > 0`, else `\n✅ All builds successful` (`main.go:110-114`). | With `fail-on-error: false` this message is printed even when `Failed > 0`; see §8. |
+| F-29 | P0 | With failures and `fail-on-error: false`, print the successful, failed and skipped counts and explain why the run exits 0. With zero failures, print `\n✅ All builds successful (<n> skipped)` when paths were skipped and `\n✅ All builds successful` otherwise. | The GitHub Actions outputs and step summary use the same counts in both failure modes. |
 | F-30 | P0 | `failOnError` is `getEnv("INPUT_FAIL-ON-ERROR", "true") == "true"`, an exact string comparison against `"true"` (`main.go:27`). Any other value, including `"TRUE"` or `"1"`, disables failing. | Declared with default `'true'` in both `action.yml` files (this repo `action.yml:25-28`; wrapper `action.yml:20-23`). |
 | F-31 | P0 | **Zero-affected-paths early return:** when impact analysis returns no paths, `main` prints `   No kustomizations affected by changes`, still calls `WriteGitHubStepSummary(nil)` **then** `SetGitHubOutputs(nil)` (note the reversed order versus F-27), prints `\n✅ All checks passed` and exits 0 (`main.go:63-76`). | The outputs are still published, so a consumer reading `failed-count` never sees an empty string on a no-op run. `PrintResults` is **not** called here. |
 | F-32 | P0 | `results` on the zero-path run is `null`, not `[]`: `json.Marshal` of a nil slice emits `null` and `main` passes a literal `nil` (`main.go:67, 70`; `reporter.go:121`). | Verified by direct `json.Marshal` execution this session. Consumers doing `fromJSON(results)` must tolerate `null`. |
@@ -315,6 +315,10 @@ mechanism that lets the same binary run locally as a plain CLI.
 - [ ] **AC-12:** A run where impact analysis returns zero paths still appends all four output
       lines to `$GITHUB_OUTPUT` (all counts `0`, `results=null`) and exits 0. Evidence:
       `main.go:63-76`; `json.Marshal(nil)` → `null`, verified this session.
+- [ ] **AC-13:** With `fail-on-error: false` and at least one failed build, the final
+      message lists successful, failed and skipped counts and explains the setting.
+      The process exits **0**, and the Actions outputs and step summary still report the failure.
+      Evidence: `TestCLIBuildFailureSummary` in `internal/integration/pipeline_test.go`.
 
 ---
 
@@ -325,7 +329,7 @@ mechanism that lets the same binary run locally as a plain CLI.
 | Zero affected paths | Step summary and outputs are still written (in that order), `PrintResults` is skipped, message `✅ All checks passed`, exit 0. | `main.go:63-76` |
 | Nil result slice reaches the reporter | `Total=0`, all counts 0, step summary renders header + all-zero table with no sections, `results=null`. | `reporter.go:39-56, 168, 188, 199`; F-32 |
 | Every result skipped | `Failed=0` → exit 0 with `✅ All builds successful (<n> skipped)`; step summary has no Build Errors section and no Successful Builds section. | `main.go:105-114`; `reporter.go:168, 199` |
-| `fail-on-error: false` with genuine failures | Exit 0 **and** the success message `✅ All builds successful` is printed despite `Failed > 0`; the failures remain visible in the console blocks, the counts and the summary section. | `main.go:105, 110-114` |
+| `fail-on-error: false` with genuine failures | Exit 0. The final message gives the real counts and identifies `fail-on-error` as the reason the run passes. | F-29, AC-13 |
 | `INPUT_FAIL-ON-ERROR` set to `TRUE` / `1` / `yes` | Comparison is exact against `"true"`, so any of these **disables** failing. | `main.go:27` |
 | Failed result with empty `Error` | The `❌ <path> - Build failed` line is printed with no error block; the step summary still emits the bullet with an empty fenced block. | `reporter.go:77`, `reporter.go:172-182` |
 | `Error` contains blank lines | Blank lines are not printed but still consume the 5-line console budget, so fewer than 5 lines may be visible before `...`. The step-summary path joins the first 10 lines verbatim, blank lines included. | `reporter.go:80-88` vs `reporter.go:175-181` |
@@ -400,8 +404,8 @@ all of them):**
 - **OQ-2:** Both truncation limits (5 console lines, F-11; 10 summary lines, F-24) are
   exercised by no test — `sampleResults()` uses a 2-line error (`reporter_test.go:16`).
   AC-9 and AC-10 are therefore specified from code reading, not from an existing test.
-- **OQ-3:** No test covers the exit-code decision in `main.go:105-115` at the process level;
-  AC-5 and AC-6 rest on code reading plus the manual end-to-end verification recorded in §2.
+- **OQ-3:** `TestCLIBuildFailureSummary` covers AC-6 and AC-13 at the process level.
+  AC-5 rests on code reading and the manual end-to-end verification recorded in §2.
 - **OQ-4:** No automated check enforces that the two `action.yml` output blocks stay in sync
   (AC-11); today it is a manual two-repo edit.
 
